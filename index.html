@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Face recognition</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap: buttons, tabs, forms, alerts, grid -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- Tailwind: small layout and text utilities.
+       Its "preflight" reset is switched off so it does not undo Bootstrap's styles. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: { extend: { colors: {
+        sun: '#FFD800', honey: '#FFAF00', tangerine: '#FF8205', ember: '#FA500F', flame: '#E10500',
+        mist: '#B8BFCC', ink: '#1B1F27', graphite: '#5B6475'
+      } } }
+    };
+  </script>
+
+  <style>
+    /* ------------------------------------------------------------------
+       Palette (one place to change colours)
+       ------------------------------------------------------------------ */
+    :root {
+      --yellow: #FFD800;
+      --dark-yellow: #FFAF00;
+      --orange: #FF8205;
+      --dark-orange: #FA500F;
+      --red: #E10500;
+      --gray: #B8BFCC;            /* neutral gray: dividers, disabled things, empty states */
+
+      --ink: #1B1F27;            /* text, and the text that sits on yellow and orange */
+      --ink-soft: #5B6475;       /* secondary text */
+      --line: #DDE1E8;           /* light gray for thin borders (a tint of --gray) */
+      --field: #8D96A8;          /* a darker gray, so input borders are easy to see */
+      --paper: #F4F5F8;
+      --surface: #FFFFFF;
+      --lens: #15171C;           /* the dark "viewfinder" behind the picture */
+
+      --bs-body-bg: var(--paper);
+      --bs-body-color: var(--ink);
+      --bs-body-font-family: 'Instrument Sans', system-ui, sans-serif;
+      --bs-link-color: var(--dark-orange);
+      --bs-danger: var(--red);
+      --bs-danger-rgb: 225, 5, 0;
+    }
+
+    ::selection { background: var(--yellow); color: var(--ink); }
+
+    body {
+      color: var(--ink);
+      line-height: 1.55;
+      min-height: 100vh;
+      background:
+        radial-gradient(56rem 26rem at 100% -8%, rgba(255, 216, 0, .20), transparent 62%),
+        radial-gradient(40rem 24rem at 0% -6%, rgba(255, 130, 5, .10), transparent 58%),
+        var(--paper);
+    }
+    .app { max-width: 1160px; margin: 0 auto; padding: 1.75rem 1rem 3rem; }
+
+    /* The five colours as five hard steps, used as a thin band at the very top */
+    .band { height: 8px;
+            background: linear-gradient(90deg, var(--yellow) 0 20%, var(--dark-yellow) 20% 40%, var(--orange) 40% 60%,
+                                               var(--dark-orange) 60% 80%, var(--red) 80% 100%); }
+
+    /* Pixel logo: 3 x 3 squares, one colour per diagonal */
+    .mark { display: grid; grid-template-columns: repeat(3, 14px); gap: 3px; flex: none; }
+    .mark i { display: block; width: 14px; height: 14px; border-radius: 2px; }
+    .c0 { background: var(--yellow); }
+    .c1 { background: var(--dark-yellow); }
+    .c2 { background: var(--orange); }
+    .c3 { background: var(--dark-orange); }
+    .c4 { background: var(--red); }
+
+    h1, h2 { font-family: 'Bricolage Grotesque', 'Instrument Sans', system-ui, sans-serif; letter-spacing: -0.015em; }
+    .app-title { font-size: clamp(1.8rem, 1.2rem + 2vw, 2.6rem); font-weight: 800; line-height: 1.05; margin: 0 0 .35rem; }
+    h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 .5rem; display: flex; align-items: center; gap: .55rem; }
+    h2::before { content: ''; flex: none; width: .6rem; height: .6rem; background: var(--orange); border-radius: 2px; }
+    .hint { color: var(--ink-soft); font-size: .9rem; margin-bottom: .75rem; }
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.15rem 1.3rem; }
+
+    /* Server status pill */
+    .status { display: inline-flex; align-items: center; gap: .6rem; padding: .4rem .95rem; border: 1px solid var(--line);
+              border-radius: 999px; background: var(--surface); font-size: .92rem; font-weight: 500; }
+    .status::before { content: ''; width: .7rem; height: .7rem; border-radius: 50%; background: var(--gray); }
+    .status-on::before { background: var(--yellow); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--dark-yellow); }
+    .status-off::before { background: var(--red); }
+
+    /* Buttons. Yellow and orange buttons use dark text, because white text on them is hard to read. */
+    .btn { --bs-btn-border-radius: 8px; --bs-btn-font-weight: 600; --bs-btn-padding-x: 1.1rem; }
+    .btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+    .btn-primary { --bs-btn-color: var(--ink); --bs-btn-bg: var(--orange); --bs-btn-border-color: var(--orange);
+                   --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--dark-orange); --bs-btn-hover-border-color: var(--dark-orange);
+                   --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--dark-orange); --bs-btn-active-border-color: var(--dark-orange);
+                   --bs-btn-disabled-color: var(--ink); --bs-btn-disabled-bg: var(--orange); --bs-btn-disabled-border-color: var(--orange);
+                   --bs-btn-disabled-opacity: .4; }
+    .btn-outline-secondary { --bs-btn-color: var(--ink); --bs-btn-border-color: var(--field); --bs-btn-bg: var(--surface);
+                             --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--yellow); --bs-btn-hover-border-color: var(--yellow);
+                             --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--dark-yellow); --bs-btn-active-border-color: var(--dark-yellow);
+                             --bs-btn-disabled-color: var(--field); --bs-btn-disabled-border-color: var(--gray); --bs-btn-disabled-bg: transparent;
+                             --bs-btn-disabled-opacity: .7; }
+    .btn-outline-danger { --bs-btn-color: var(--red); --bs-btn-border-color: var(--red); --bs-btn-bg: var(--surface);
+                          --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--red); --bs-btn-hover-border-color: var(--red);
+                          --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--red); --bs-btn-active-border-color: var(--red); }
+    label.btn:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }       /* keyboard focus on file buttons */
+
+    .form-control, .form-select { background-color: var(--surface); border-color: var(--field); border-radius: 8px; }
+    .form-control:focus, .form-select:focus { border-color: var(--orange); box-shadow: 0 0 0 .22rem rgba(255, 130, 5, .3); }
+
+    /* Messages */
+    .alert { --bs-alert-border-radius: 8px; border-left-width: 5px; }
+    .alert-danger  { --bs-alert-color: #7A0400; --bs-alert-bg: #FFE7E5; --bs-alert-border-color: #F5B5B2; border-left-color: var(--red); }
+    .alert-warning { --bs-alert-color: var(--ink); --bs-alert-bg: #FFF3C2; --bs-alert-border-color: #FFE066; border-left-color: var(--orange); }
+    .alert-success { --bs-alert-color: #fff; --bs-alert-bg: var(--ink); --bs-alert-border-color: var(--ink); border-left-color: var(--yellow); }
+    .alert-success .btn-close { filter: invert(1); }
+
+    /* Mode tabs */
+    .mode-tabs { --bs-nav-link-color: var(--ink-soft); --bs-nav-link-hover-color: var(--ink);
+                 --bs-nav-underline-link-active-color: var(--ink); --bs-nav-underline-border-width: .2rem;
+                 --bs-nav-link-font-size: 1.05rem; --bs-nav-link-font-weight: 500;
+                 gap: 1.6rem; border-bottom: 1px solid var(--gray); }
+    .mode-tabs .nav-link { padding-left: .15rem; padding-right: .15rem; }
+    .mode-tabs .nav-link:hover, .mode-tabs .nav-link:focus { border-bottom-color: var(--gray); }
+    .mode-tabs .nav-link.active, .mode-tabs .nav-link.active:hover { border-bottom-color: var(--orange); font-weight: 700; }
+    .mode-tabs .nav-link:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: none; }
+
+    /* The stage: a dark viewfinder with yellow corner marks. The face boxes use the same corner style. */
+    .stage { position: relative; background: var(--lens); border-radius: 12px; aspect-ratio: 4 / 3; overflow: hidden;
+             box-shadow: 0 18px 36px -24px rgba(27, 31, 39, .65); }
+    .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .stage canvas { pointer-events: none; }     /* clicks go through to the video controls */
+    .corner { position: absolute; width: 26px; height: 26px; border: 0 solid var(--yellow); pointer-events: none; }
+    .corner.tl { top: 14px; left: 14px; border-top-width: 3px; border-left-width: 3px; }
+    .corner.tr { top: 14px; right: 14px; border-top-width: 3px; border-right-width: 3px; }
+    .corner.bl { bottom: 14px; left: 14px; border-bottom-width: 3px; border-left-width: 3px; }
+    .corner.br { bottom: 14px; right: 14px; border-bottom-width: 3px; border-right-width: 3px; }
+    .stage-message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                     padding: 2.5rem; text-align: center; color: var(--gray); font-size: 1.05rem; }
+    .stage-message p { max-width: 24rem; margin: 0; }
+    .stage-busy { position: absolute; inset: 0; display: flex; flex-direction: column; gap: .9rem;
+                  align-items: center; justify-content: center; padding: 2rem; text-align: center;
+                  background: rgba(21, 23, 28, .86); color: #fff; }
+    .stage-busy p { margin: 0; max-width: 22rem; }
+    .stage-busy .spinner-border { color: var(--orange); }
+
+    /* "In the frame" list */
+    .face-row { display: grid; grid-template-columns: .8rem 1fr; column-gap: .75rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+    .face-row:first-child { border-top: 0; padding-top: .25rem; }
+    .dot { width: .8rem; height: .8rem; border-radius: 3px; margin-top: .3rem; }
+    .dot-known { background: var(--yellow); box-shadow: inset 0 0 0 2px var(--dark-yellow); }
+    .dot-unknown { background: var(--red); }
+    .face-name { font-weight: 700; font-size: 1.02rem; }
+    .meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: .4rem 0 .35rem; }
+    .meter-fill { display: block; height: 100%; border-radius: 3px; }
+    .fill-known { background: linear-gradient(90deg, var(--yellow), var(--orange)); }
+    .fill-unknown { background: var(--gray); }
+    .face-meta { color: var(--ink-soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+
+    /* People page */
+    .enrol-camera { position: relative; background: var(--lens); border-radius: 10px; aspect-ratio: 4 / 3; overflow: hidden;
+                    display: flex; align-items: center; justify-content: center; color: var(--gray); }
+    .enrol-camera video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .photo-strip { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .thumb { position: relative; width: 72px; height: 72px; border-radius: 8px; overflow: hidden; border: 2px solid var(--yellow); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .thumb-remove { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; border: 0; border-radius: 50%;
+                    background: var(--ink); color: #fff; font-size: 15px; line-height: 1; padding: 0; cursor: pointer; }
+    .thumb-remove:hover { background: var(--red); }
+    .gallery-list { max-height: 460px; overflow-y: auto; }
+    .gallery-row { display: flex; align-items: center; gap: .75rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+    .gallery-row:first-child { border-top: 0; }
+    .gallery-name { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+    .gallery-photos { color: var(--ink-soft); font-size: .88rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    .footer-bar { margin-top: 2.25rem; padding-top: 1rem; border-top: 1px solid var(--gray); }
+
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+
+<body>
+<div class="band" aria-hidden="true"></div>
+<div class="app">
+
+  <!-- ===== Header ===== -->
+  <header class="flex flex-wrap items-center justify-between gap-4 mb-5">
+    <div class="flex items-center gap-4">
+      <div class="mark" aria-hidden="true">
+        <i class="c0"></i><i class="c1"></i><i class="c2"></i>
+        <i class="c1"></i><i class="c2"></i><i class="c3"></i>
+        <i class="c2"></i><i class="c3"></i><i class="c4"></i>
+      </div>
+      <div>
+        <h1 class="app-title">Face recognition</h1>
+        <p class="text-graphite m-0">Names the faces in a photo, a video or your webcam, using a Siamese network trained on LFW.</p>
+      </div>
+    </div>
+    <span id="status" class="status" role="status">Checking the server</span>
+  </header>
+
+  <!-- Messages and errors show up here -->
+  <div id="alerts"></div>
+
+  <!-- ===== Mode tabs ===== -->
+  <ul class="nav nav-underline mode-tabs mb-4" id="modeTabs" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link active" type="button" role="tab" aria-selected="true" data-mode="image">Image</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="video">Video</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="webcam">Webcam</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" type="button" role="tab" aria-selected="false" data-mode="people">People</button></li>
+  </ul>
+
+  <!-- ===== Image, Video and Webcam share one stage ===== -->
+  <section id="viewDetect">
+    <div class="row g-4">
+
+      <div class="col-lg-8">
+        <div class="stage">
+          <video id="stageVideo" class="d-none" playsinline muted></video>
+          <canvas id="stageCanvas" width="640" height="480"></canvas>
+          <div id="stageEmpty" class="stage-message"><p id="stageEmptyText"></p></div>
+          <div id="stageBusy" class="stage-busy d-none">
+            <div class="spinner-border" role="status"><span class="visually-hidden">Working</span></div>
+            <p id="stageBusyText"></p>
+          </div>
+          <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="panel mb-3">
+
+          <!-- Image controls -->
+          <div class="mode-controls" data-mode="image">
+            <h2>Choose a photo</h2>
+            <p class="hint">Faces are named as soon as you pick a JPG or PNG file.</p>
+            <label class="btn btn-primary mb-0">Choose photo
+              <input type="file" id="imageFile" accept="image/*" class="visually-hidden">
+            </label>
+          </div>
+
+          <!-- Video controls -->
+          <div class="mode-controls d-none" data-mode="video">
+            <h2>Choose a video</h2>
+            <p class="hint">An MP4 file works best. Keep it under a minute: the server analyses the whole clip before it plays.</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="btn btn-outline-secondary mb-0">Choose video
+                <input type="file" id="videoFile" accept="video/*" class="visually-hidden">
+              </label>
+              <button type="button" id="analyseVideo" class="btn btn-primary" disabled>Analyse and play</button>
+            </div>
+            <p id="videoName" class="text-sm text-graphite mt-2 mb-0"></p>
+          </div>
+
+          <!-- Webcam controls -->
+          <div class="mode-controls d-none" data-mode="webcam">
+            <h2>Use your webcam</h2>
+            <p class="hint">Your browser asks for permission the first time.</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="startWebcam" class="btn btn-primary">Start camera</button>
+              <button type="button" id="stopWebcam" class="btn btn-outline-secondary" disabled>Stop camera</button>
+            </div>
+          </div>
+
+          <!-- Frame skipping (video and webcam only) -->
+          <div id="skipBox" class="d-none mt-3 pt-3 border-top">
+            <label for="frameSkip" class="form-label mb-1">Run the model on</label>
+            <select id="frameSkip" class="form-select form-select-sm">
+              <option value="2">every 2nd frame</option>
+              <option value="3" selected>every 3rd frame</option>
+              <option value="4">every 4th frame</option>
+            </select>
+            <p class="hint mt-2 mb-0">A higher number is faster. The boxes glide to their new place between updates.</p>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>In the frame</h2>
+          <div id="faceList"></div>
+          <p id="speed" class="hint mt-3 mb-0"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== People: enrol a person and see the gallery ===== -->
+  <section id="viewPeople" class="d-none">
+    <div class="row g-4">
+
+      <div class="col-lg-6">
+        <div class="panel">
+          <h2>Add a person</h2>
+          <form id="enrolForm" novalidate>
+            <label for="personName" class="form-label">Name</label>
+            <input id="personName" class="form-control mb-3" autocomplete="off" placeholder="For example, Ayesha">
+
+            <p class="mb-2 font-medium">Photos <span id="photoCount" class="hint"></span></p>
+            <div class="enrol-camera mb-2">
+              <span id="enrolCameraEmpty">The camera is off</span>
+              <video id="enrolVideo" class="d-none" playsinline muted></video>
+            </div>
+            <div class="flex flex-wrap gap-2 mb-3">
+              <button type="button" id="enrolStartCam" class="btn btn-outline-secondary btn-sm">Start camera</button>
+              <button type="button" id="enrolSnap" class="btn btn-outline-secondary btn-sm" disabled>Take photo</button>
+              <label class="btn btn-outline-secondary btn-sm mb-0">Upload photos
+                <input type="file" id="enrolFiles" accept="image/*" multiple class="visually-hidden">
+              </label>
+            </div>
+
+            <div id="photoStrip" class="photo-strip mb-3"></div>
+            <button type="submit" id="enrolBtn" class="btn btn-primary">Add to gallery</button>
+          </form>
+          <p class="hint mt-3 mb-0">Three to five photos from slightly different angles work best. If a photo has several faces, the biggest one is used.</p>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <div class="panel">
+          <div class="flex items-baseline justify-between">
+            <h2>Gallery</h2>
+            <span id="galleryCount" class="hint"></span>
+          </div>
+          <input id="galleryFilter" class="form-control form-control-sm mb-2" placeholder="Search names" aria-label="Search names">
+          <div id="galleryList" class="gallery-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Footer: where the server is ===== -->
+  <footer class="footer-bar flex flex-wrap items-center gap-2 text-sm text-graphite">
+    <label for="apiUrl" class="m-0">Server address</label>
+    <input id="apiUrl" class="form-control form-control-sm" style="max-width: 18rem" value="http://localhost:8000">
+  </footer>
+</div>
+
+<!-- jQuery first, then Bootstrap's scripts, then our own code -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+$(function () {
+
+  // =====================================================================
+  // 1. Settings and state
+  // =====================================================================
+
+  // If this page is served by the notebook's server (at /app), talk to that same address.
+  // If index.html was opened as a plain file, talk to the default address.
+  let API = location.pathname === '/app' ? location.origin : $('#apiUrl').val().trim().replace(/\/$/, '');
+  $('#apiUrl').val(API);
+
+  const KNOWN_COLOR   = '#FFD800';   // yellow box and tag: a face the system knows
+  const UNKNOWN_COLOR = '#E10500';   // red box and tag: a face it does not know
+  const INK = '#1B1F27';             // text on the yellow tag (the red tag uses white text)
+
+  const EMPTY_TEXT = {
+    image:  'Choose a photo and the faces in it will be named here.',
+    video:  'Choose a video, then press Analyse and play.',
+    webcam: 'Press Start camera to see live results.'
+  };
+
+  const stageVideo  = document.getElementById('stageVideo');
+  const stageCanvas = document.getElementById('stageCanvas');
+  const stageCtx    = stageCanvas.getContext('2d');
+  const enrolVideo  = document.getElementById('enrolVideo');
+
+  let mode = 'image';
+  let serverOnline = null;      // null = not checked yet, then true or false
+  let loopId = null;            // id of the running animation loop
+  let camStream = null;         // the camera, while it is on
+  let socket = null;            // the webcam WebSocket
+  let waiting = false;          // true while we wait for the server to answer a webcam frame
+  let frameCounter = 0;
+  let lastResultAt = 0;
+  let modelRate = 0;            // how many frames per second the model finishes
+  let latestFaces = [];         // faces the server told us about most recently
+  let shownFaces = [];          // faces we draw right now (they glide towards latestFaces)
+  let timeline = [];            // video: the server's results with their times
+  let lastTimelineFaces = null;
+  let chosenVideo = null;
+  let videoUrl = null;
+  let enrolPhotos = [];         // photos waiting to be added to the gallery
+  let galleryPeople = [];
+
+
+  // =====================================================================
+  // 2. Small helpers: messages, errors, the busy screen
+  // =====================================================================
+
+  function showAlert(kind, text, extraClass) {
+    const $alert = $(
+      '<div class="alert alert-' + kind + ' alert-dismissible fade show ' + (extraClass || '') + '" role="alert">' +
+        '<span class="alert-text"></span>' +
+        '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>' +
+      '</div>');
+    $alert.find('.alert-text').text(text);
+    $('#alerts').empty().append($alert);
+  }
+
+  function cantReachText() {
+    return "Can't reach the server at " + API + ". Start it with the last cell of the notebook (Part D). This page reconnects by itself.";
+  }
+
+  // Turn a failed request into a sentence a person can act on
+  function errorText(xhr) {
+    if (xhr.status === 0) return cantReachText();
+    if (xhr.responseJSON && typeof xhr.responseJSON.detail === 'string') return xhr.responseJSON.detail;
+    return 'The server returned an error (' + xhr.status + '). Look at the notebook for details.';
+  }
+
+  function cameraErrorText(err) {
+    if (err.name === 'NotAllowedError') return 'Camera access is blocked. Click the camera icon in the address bar, allow access, then press Start camera again.';
+    if (err.name === 'NotFoundError')   return 'No camera was found on this computer.';
+    if (err.name === 'NotReadableError') return 'The camera is in use by another app. Close that app and try again.';
+    return 'The camera could not be started: ' + err.message;
+  }
+
+  function showBusy(text) { $('#stageBusyText').text(text); $('#stageBusy').removeClass('d-none'); }
+  function hideBusy()     { $('#stageBusy').addClass('d-none'); }
+
+
+  // =====================================================================
+  // 3. Is the server running?  (checked every 3 seconds)
+  // =====================================================================
+
+  function checkServer() {
+    $.ajax({ url: API + '/health', dataType: 'json', timeout: 8000 })
+      .done(function (info) {
+        const n = info.people;
+        $('#status').attr('class', 'status status-on')
+                    .text('Server online, ' + n + (n === 1 ? ' person' : ' people') + ' in the gallery');
+        $('#alerts .alert-offline').remove();                  // the "can't reach the server" message goes away once it answers
+        if (serverOnline === null && [2, 3, 4].indexOf(info.default_frame_skip) >= 0) $('#frameSkip').val(info.default_frame_skip);
+        serverOnline = true;
+      })
+      .fail(function () {
+        $('#status').attr('class', 'status status-off').text('Server not reachable');
+        if (serverOnline !== false) showAlert('danger', cantReachText(), 'alert-offline');
+        serverOnline = false;
+      });
+  }
+  checkServer();
+  setInterval(checkServer, 3000);
+
+  $('#apiUrl').on('change', function () {
+    API = $(this).val().trim().replace(/\/$/, '');
+    serverOnline = null;
+    checkServer();
+  });
+
+
+  // =====================================================================
+  // 4. Drawing on the stage
+  // =====================================================================
+
+  function clearStage() { stageCtx.clearRect(0, 0, stageCanvas.width, stageCanvas.height); }
+
+  // Draw a corner-style box and a name tag for every face. `scale` is 1 unless the picture was shrunk.
+  function drawFaces(faces, scale) {
+    const W = stageCanvas.width;
+    const lineWidth = Math.max(3, W / 200);
+    const fontSize = Math.max(16, W / 36);
+
+    faces.forEach(function (f) {
+      const x = f.box[0] * scale, y = f.box[1] * scale, w = f.box[2] * scale, h = f.box[3] * scale;
+      const known = f.name !== 'Unknown';
+      const color = known ? KNOWN_COLOR : UNKNOWN_COLOR;
+
+      // the four corners of the box
+      stageCtx.strokeStyle = color;
+      stageCtx.lineWidth = lineWidth;
+      stageCtx.lineCap = 'round';
+      stageCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      stageCtx.shadowBlur = 4;
+      const L = Math.min(w, h) * 0.25;                       // length of each corner line
+      [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].forEach(function (c) {
+        stageCtx.beginPath();
+        stageCtx.moveTo(c[0] + c[2] * L, c[1]);
+        stageCtx.lineTo(c[0], c[1]);
+        stageCtx.lineTo(c[0], c[1] + c[3] * L);
+        stageCtx.stroke();
+      });
+
+      // the name tag: above the box, or below it if there is no room
+      const label = f.name + (f.distance === null ? '' : '  ' + Math.round(f.confidence * 100) + '%');
+      stageCtx.shadowBlur = 0;
+      stageCtx.font = '600 ' + fontSize + 'px "Instrument Sans", system-ui, sans-serif';
+      stageCtx.textBaseline = 'middle';
+      const tagW = stageCtx.measureText(label).width + fontSize;
+      const tagH = fontSize * 1.6;
+      const tagY = (y - tagH - 4 >= 0) ? y - tagH - 4 : y + h + 4;
+      stageCtx.fillStyle = color;
+      stageCtx.fillRect(x, tagY, tagW, tagH);
+      stageCtx.fillStyle = known ? INK : '#FFFFFF';
+      stageCtx.fillText(label, x + fontSize / 2, tagY + tagH / 2);
+    });
+  }
+
+  // Smoothing: when new results arrive, each box slides a part of the way to its new place on every
+  // screen refresh instead of jumping. A face is "the same face" if the new box is close to an old one.
+  function glide(shown, target) {
+    return target.map(function (t) {
+      let nearest = null, nearestDistance = Infinity;
+      shown.forEach(function (s) {
+        const d = Math.hypot(s.box[0] - t.box[0], s.box[1] - t.box[1]);
+        if (d < nearestDistance) { nearest = s; nearestDistance = d; }
+      });
+      if (nearest && nearestDistance < t.box[2]) {
+        const box = nearest.box.map(function (v, i) { return v + (t.box[i] - v) * 0.2; });
+        return $.extend({}, t, { box: box });
+      }
+      return t;                                              // a new face appears at once
+    });
+  }
+
+  function updateFaceList(faces) {
+    const $list = $('#faceList').empty();
+    if (!faces.length) {
+      $list.append('<p class="hint mb-0">No faces yet.</p>');
+      return;
+    }
+    faces.forEach(function (f) {
+      const known = f.name !== 'Unknown';
+      const percent = f.distance === null ? 0 : Math.round(f.confidence * 100);
+      const $row = $('<div class="face-row"><span class="dot"></span><div><div class="face-name"></div>' +
+                     '<div class="meter"><span class="meter-fill"></span></div><div class="face-meta"></div></div></div>');
+      $row.find('.dot').addClass(known ? 'dot-known' : 'dot-unknown');
+      $row.find('.meter-fill').addClass(known ? 'fill-known' : 'fill-unknown').css('width', percent + '%');
+      $row.find('.face-name').text(f.name);
+      $row.find('.face-meta').text(f.distance === null
+        ? 'The gallery is empty'
+        : Math.round(f.confidence * 100) + '% match, distance ' + f.distance.toFixed(2));
+      $list.append($row);
+    });
+  }
+
+
+  // =====================================================================
+  // 5. Switching between Image / Video / Webcam / People
+  // =====================================================================
+
+  // Stop everything that is running and clear the screen
+  function stopAll() {
+    if (loopId) cancelAnimationFrame(loopId);
+    loopId = null;
+    if (socket) { socket.onclose = null; socket.close(); socket = null; }
+    if (camStream) { camStream.getTracks().forEach(function (t) { t.stop(); }); camStream = null; }
+
+    stageVideo.pause();
+    stageVideo.srcObject = null;
+    stageVideo.removeAttribute('src');
+    stageVideo.load();
+    enrolVideo.srcObject = null;
+    if (videoUrl) { URL.revokeObjectURL(videoUrl); videoUrl = null; }
+
+    $('#stageVideo, #enrolVideo').addClass('d-none');
+    $('#enrolCameraEmpty').removeClass('d-none');
+    $('#enrolSnap').prop('disabled', true);
+    $('#startWebcam').prop('disabled', false);
+    $('#stopWebcam').prop('disabled', true);
+
+    latestFaces = []; shownFaces = []; timeline = []; lastTimelineFaces = null;
+    waiting = false;
+    clearStage();
+    updateFaceList([]);
+    $('#speed').text('');
+    hideBusy();
+    $('#stageEmptyText').text(EMPTY_TEXT[mode] || '');
+    $('#stageEmpty').removeClass('d-none');
+  }
+
+  function setMode(newMode) {
+    mode = newMode;
+    stopAll();
+    $('#modeTabs .nav-link').removeClass('active').attr('aria-selected', 'false')
+      .filter('[data-mode="' + mode + '"]').addClass('active').attr('aria-selected', 'true');
+    $('.mode-controls').addClass('d-none').filter('[data-mode="' + mode + '"]').removeClass('d-none');
+    $('#skipBox').toggleClass('d-none', !(mode === 'video' || mode === 'webcam'));
+    $('#viewDetect').toggleClass('d-none', mode === 'people');
+    $('#viewPeople').toggleClass('d-none', mode !== 'people');
+    if (mode === 'people') loadGallery();
+  }
+
+  $('#modeTabs .nav-link').on('click', function () { setMode($(this).data('mode')); });
+  setMode('image');
+
+
+  // =====================================================================
+  // 6. Image mode
+  // =====================================================================
+
+  $('#imageFile').on('change', function () {
+    const file = this.files[0];
+    $(this).val('');
+    if (!file) return;
+    stopAll();
+
+    const img = new Image();
+    img.onload = function () {
+      // Show the photo straight away, so the person sees something while the server works
+      const scale = Math.min(1, 1600 / img.naturalWidth);     // very large photos are drawn smaller
+      stageCanvas.width = Math.round(img.naturalWidth * scale);
+      stageCanvas.height = Math.round(img.naturalHeight * scale);
+      stageCtx.drawImage(img, 0, 0, stageCanvas.width, stageCanvas.height);
+      $('#stageEmpty').addClass('d-none');
+      showBusy('Looking for faces');
+
+      const form = new FormData();
+      form.append('file', file);
+      $.ajax({ url: API + '/recognize/image', method: 'POST', data: form, processData: false, contentType: false })
+        .done(function (result) {
+          drawFaces(result.faces, scale);
+          updateFaceList(result.faces);
+          $('#speed').text('Analysed in ' + result.latency_ms + ' ms.');
+          if (result.faces.length === 0) {
+            showAlert('warning', 'No face found in this photo. Try a clearer photo where the face looks towards the camera.');
+          }
+        })
+        .fail(function (xhr) { showAlert('danger', errorText(xhr)); })
+        .always(hideBusy);
+    };
+    img.onerror = function () { showAlert('danger', 'This file could not be opened as an image. Try a JPG or PNG.'); };
+    img.src = URL.createObjectURL(file);
+  });
+
+
+  // =====================================================================
+  // 7. Video mode
+  //    The server runs the model on every Nth frame and sends back the results with their times.
+  //    Here we play the video and draw the results that belong to the current time.
+  // =====================================================================
+
+  $('#videoFile').on('change', function () {
+    chosenVideo = this.files[0] || null;
+    $(this).val('');
+    $('#videoName').text(chosenVideo ? chosenVideo.name : '');
+    $('#analyseVideo').prop('disabled', !chosenVideo);
+  });
+
+  $('#analyseVideo').on('click', function () {
+    if (!chosenVideo) return;
+    stopAll();
+    $('#stageEmpty').addClass('d-none');
+    showBusy('Analysing the video. Longer clips take longer.');
+
+    const form = new FormData();
+    form.append('file', chosenVideo);
+    form.append('frame_skip', $('#frameSkip').val());
+
+    $.ajax({ url: API + '/recognize/video', method: 'POST', data: form, processData: false, contentType: false })
+      .done(function (result) {
+        timeline = result.frames;
+        $('#speed').text('The model looked at ' + result.analysed_frames + ' of ' + result.total_frames +
+                         ' frames in ' + result.seconds + ' s, about ' + result.model_fps + ' frames per second.');
+        if (!timeline.some(function (f) { return f.faces.length > 0; })) {
+          showAlert('warning', 'No faces were found in this video. Try a clip where faces look towards the camera.');
+        }
+        playVideo();
+      })
+      .fail(function (xhr) {
+        showAlert('danger', errorText(xhr));
+        $('#stageEmpty').removeClass('d-none');
+      })
+      .always(hideBusy);
+  });
+
+  function playVideo() {
+    videoUrl = URL.createObjectURL(chosenVideo);
+    stageVideo.src = videoUrl;
+    stageVideo.muted = true;
+    stageVideo.controls = true;
+    $('#stageVideo').removeClass('d-none');
+    stageVideo.onloadedmetadata = function () {
+      stageCanvas.width = stageVideo.videoWidth;
+      stageCanvas.height = stageVideo.videoHeight;
+      stageVideo.play().catch(function () {});                // if the browser blocks autoplay, press play
+      loopId = requestAnimationFrame(videoLoop);
+    };
+  }
+
+  function videoLoop() {
+    // the newest result that is not in the future
+    const now = stageVideo.currentTime;
+    let target = [];
+    for (let i = 0; i < timeline.length; i++) {
+      if (timeline[i].time <= now) target = timeline[i].faces; else break;
+    }
+    if (target !== lastTimelineFaces) { lastTimelineFaces = target; updateFaceList(target); }
+
+    shownFaces = glide(shownFaces, target);
+    clearStage();
+    drawFaces(shownFaces, 1);
+    loopId = requestAnimationFrame(videoLoop);
+  }
+
+
+  // =====================================================================
+  // 8. Webcam mode
+  //    The browser sends every Nth frame to the server over a WebSocket.
+  //    On the frames in between, the last boxes stay on screen and glide to their new place.
+  // =====================================================================
+
+  async function startCamera(videoElement) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showAlert('danger', 'This browser cannot use the camera on this address. Open the page at http://localhost:8000/app.');
+      return false;
+    }
+    try {
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      videoElement.srcObject = camStream;
+      await videoElement.play();
+      return true;
+    } catch (err) {
+      showAlert('danger', cameraErrorText(err));
+      return false;
+    }
+  }
+
+  const grabCanvas = document.createElement('canvas');        // used to copy one camera frame
+
+  function sendFrame() {
+    grabCanvas.width = stageVideo.videoWidth;
+    grabCanvas.height = stageVideo.videoHeight;
+    grabCanvas.getContext('2d').drawImage(stageVideo, 0, 0);
+    waiting = true;
+    grabCanvas.toBlob(function (blob) {
+      if (socket && socket.readyState === WebSocket.OPEN) socket.send(blob); else waiting = false;
+    }, 'image/jpeg', 0.8);
+  }
+
+  function webcamLoop() {
+    frameCounter++;
+    const skip = parseInt($('#frameSkip').val(), 10);
+    if (frameCounter % skip === 0 && !waiting && socket && socket.readyState === WebSocket.OPEN) sendFrame();
+
+    shownFaces = glide(shownFaces, latestFaces);
+    clearStage();
+    drawFaces(shownFaces, 1);
+    loopId = requestAnimationFrame(webcamLoop);
+  }
+
+  $('#startWebcam').on('click', async function () {
+    stopAll();
+    if (!(await startCamera(stageVideo))) return;
+
+    stageVideo.controls = false;
+    $('#stageVideo').removeClass('d-none');
+    $('#stageEmpty').addClass('d-none');
+    stageCanvas.width = stageVideo.videoWidth;
+    stageCanvas.height = stageVideo.videoHeight;
+    $('#startWebcam').prop('disabled', true);
+    $('#stopWebcam').prop('disabled', false);
+
+    socket = new WebSocket(API.replace(/^http/, 'ws') + '/ws/webcam');
+    socket.onopen = function () {
+      frameCounter = 0; waiting = false; lastResultAt = 0; modelRate = 0;
+      loopId = requestAnimationFrame(webcamLoop);
+    };
+    socket.onmessage = function (event) {
+      const result = JSON.parse(event.data);
+      waiting = false;
+      latestFaces = result.faces;
+      updateFaceList(result.faces);
+
+      const now = performance.now();
+      if (lastResultAt) {
+        const rate = 1000 / (now - lastResultAt);
+        modelRate = modelRate ? 0.8 * modelRate + 0.2 * rate : rate;
+      }
+      lastResultAt = now;
+      $('#speed').text('Model time ' + result.latency_ms + ' ms per frame, ' + modelRate.toFixed(0) + ' frames analysed per second.');
+    };
+    socket.onerror = function () { showAlert('danger', cantReachText()); stopAll(); };
+    socket.onclose = function () { showAlert('warning', 'The connection to the server was closed. Press Start camera to try again.'); stopAll(); };
+  });
+
+  $('#stopWebcam').on('click', stopAll);
+
+
+  // =====================================================================
+  // 9. People: add a person and see the gallery
+  // =====================================================================
+
+  $('#enrolStartCam').on('click', async function () {
+    stopAll();
+    if (await startCamera(enrolVideo)) {
+      $('#enrolVideo').removeClass('d-none');
+      $('#enrolCameraEmpty').addClass('d-none');
+      $('#enrolSnap').prop('disabled', false);
+    }
+  });
+
+  function addPhoto(blob) {
+    if (enrolPhotos.length >= 10) { showAlert('warning', 'That is enough photos. Ten is the most.'); return; }
+    enrolPhotos.push({ blob: blob, url: URL.createObjectURL(blob) });
+    renderPhotos();
+  }
+
+  function renderPhotos() {
+    const $strip = $('#photoStrip').empty();
+    enrolPhotos.forEach(function (p, i) {
+      const $thumb = $('<div class="thumb"><img alt=""><button type="button" class="thumb-remove"></button></div>');
+      $thumb.find('img').attr('src', p.url).attr('alt', 'Photo ' + (i + 1));
+      $thumb.find('button').attr('data-index', i).attr('aria-label', 'Remove photo ' + (i + 1)).text('\u00D7');
+      $strip.append($thumb);
+    });
+    $('#photoCount').text(enrolPhotos.length ? '(' + enrolPhotos.length + ' ready)' : '(none yet)');
+  }
+  renderPhotos();
+
+  $('#enrolSnap').on('click', function () {
+    const c = document.createElement('canvas');
+    c.width = enrolVideo.videoWidth;
+    c.height = enrolVideo.videoHeight;
+    c.getContext('2d').drawImage(enrolVideo, 0, 0);
+    c.toBlob(addPhoto, 'image/jpeg', 0.9);
+  });
+
+  $('#enrolFiles').on('change', function () {
+    const files = Array.from(this.files);
+    $(this).val('');
+    files.forEach(function (file) { addPhoto(file); });
+  });
+
+  $('#photoStrip').on('click', '.thumb-remove', function () {
+    const removed = enrolPhotos.splice($(this).data('index'), 1)[0];
+    URL.revokeObjectURL(removed.url);
+    renderPhotos();
+  });
+
+  $('#enrolForm').on('submit', function (event) {
+    event.preventDefault();
+    const name = $('#personName').val().trim();
+    if (!name) { showAlert('warning', 'Type the name of the person first.'); return; }
+    if (!enrolPhotos.length) { showAlert('warning', 'Add at least one photo. Three to five photos from slightly different angles work best.'); return; }
+
+    const form = new FormData();
+    form.append('name', name);
+    enrolPhotos.forEach(function (p, i) { form.append('files', p.blob, 'photo' + i + '.jpg'); });
+
+    $('#enrolBtn').prop('disabled', true).text('Adding');
+    $.ajax({ url: API + '/enroll', method: 'POST', data: form, processData: false, contentType: false })
+      .done(function (result) {
+        let text = 'Added ' + result.added + (result.added === 1 ? ' photo' : ' photos') + ' of ' + result.name + ' to the gallery.';
+        if (result.skipped) text += ' ' + result.skipped + ' had no clear face and were skipped.';
+        showAlert('success', text);
+        enrolPhotos.forEach(function (p) { URL.revokeObjectURL(p.url); });
+        enrolPhotos = [];
+        renderPhotos();
+        $('#personName').val('');
+        loadGallery();
+        checkServer();
+      })
+      .fail(function (xhr) { showAlert('danger', errorText(xhr)); })
+      .always(function () { $('#enrolBtn').prop('disabled', false).text('Add to gallery'); });
+  });
+
+  function loadGallery() {
+    $.ajax({ url: API + '/people', dataType: 'json', timeout: 8000 })
+      .done(function (data) {
+        galleryPeople = data.people.slice().reverse();         // newest first
+        renderGallery();
+      })
+      .fail(function (xhr) { showAlert('danger', errorText(xhr)); });
+  }
+
+  function renderGallery() {
+    const filter = $('#galleryFilter').val().trim().toLowerCase();
+    const matches = galleryPeople.filter(function (p) { return p.name.toLowerCase().indexOf(filter) >= 0; });
+    $('#galleryCount').text(galleryPeople.length + (galleryPeople.length === 1 ? ' person' : ' people'));
+
+    const $list = $('#galleryList').empty();
+    if (!galleryPeople.length) { $list.append('<p class="hint">Nobody is in the gallery yet. Add yourself with the form.</p>'); return; }
+    if (!matches.length)       { $list.append('<p class="hint">No name matches your search.</p>'); return; }
+
+    matches.forEach(function (p) {
+      const $row = $('<div class="gallery-row"><span class="gallery-name"></span><span class="gallery-photos"></span>' +
+                     '<button type="button" class="btn btn-outline-danger btn-sm gallery-remove">Remove</button></div>');
+      $row.find('.gallery-name').text(p.name);
+      $row.find('.gallery-photos').text(p.photos + (p.photos === 1 ? ' photo' : ' photos'));
+      $row.find('.gallery-remove').attr('data-name', p.name).attr('aria-label', 'Remove ' + p.name);
+      $list.append($row);
+    });
+  }
+
+  $('#galleryFilter').on('input', renderGallery);
+
+  $('#galleryList').on('click', '.gallery-remove', function () {
+    const name = $(this).attr('data-name');
+    if (!confirm('Remove ' + name + ' from the gallery?')) return;
+    $.ajax({ url: API + '/people/' + encodeURIComponent(name), method: 'DELETE' })
+      .done(function () { loadGallery(); checkServer(); })
+      .fail(function (xhr) { showAlert('danger', errorText(xhr)); });
+  });
+
+});
+</script>
+</body>
+</html>
